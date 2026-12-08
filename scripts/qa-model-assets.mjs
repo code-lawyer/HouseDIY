@@ -27,10 +27,11 @@ const checks = [],
   errors = [];
 let phase = "open the workspace";
 try {
-  browser = await launchQaBrowser(1366, 768);
   async function openWorkspace() {
-    // Retire the old renderer and its WebGL context before opening a new one.
-    await page?.close();
+    // A restarted workspace must reopen its GLB files without a live browser
+    // cache. Retire the renderer and GPU process from the previous workspace.
+    await browser?.close();
+    browser = await launchQaBrowser(1366, 768);
     page = await browser.newPage();
     page.on("pageerror", (error) => errors.push(error.message));
     await navigateQaPage(page, app.url);
@@ -45,7 +46,7 @@ try {
           "false" &&
         document.querySelector("#model-feedback").hidden &&
         document.querySelector("#editor-loading").hidden,
-      { polling: 100 },
+      { polling: 200, timeout: 90000 },
       previousSource,
     );
     return waitForEditor(page);

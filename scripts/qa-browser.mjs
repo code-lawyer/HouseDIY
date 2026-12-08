@@ -25,10 +25,29 @@ export async function launchQaBrowser(width, height) {
   return browser;
 }
 
-export function navigateQaPage(page, url) {
+export async function navigateQaPage(page, url) {
   // Tests below wait for the project or editor they use. The browser's load
   // event can wait for unrelated assets and teardown of the previous scene.
-  return page.goto(url, { waitUntil: "domcontentloaded", timeout: 90000 });
+  const options = { waitUntil: "domcontentloaded", timeout: 90000 };
+  try {
+    return await page.goto(url, options);
+  } catch (error) {
+    const address = new URL(url);
+    if (
+      error.message.includes("net::ERR_ABORTED") &&
+      address.pathname === "/bootstrap"
+    ) {
+      console.log(
+        "Browser interrupted the workspace bootstrap. Retrying once.",
+      );
+      try {
+        return await page.goto(url, options);
+      } catch (retryError) {
+        error = retryError;
+      }
+    }
+    throw new Error(error.message.replaceAll(url, address.pathname));
+  }
 }
 
 export async function waitForEditor(page, expected = {}) {

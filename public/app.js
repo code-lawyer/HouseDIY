@@ -14,6 +14,7 @@ let current = null,
   selectedImage = null,
   imageSelection = 0,
   selectedFurniture = null,
+  editorLoadTimer,
   pending = null,
   requestSequence = 0;
 const requests = new Map();
@@ -122,6 +123,26 @@ function requireSession(session) {
   if (!session || current !== session || !session.active || !session.ready)
     throw new Error("已切换方案，请在当前方案重新操作");
 }
+function showEditorError(session, message) {
+  if (current !== session) return;
+  clearTimeout(editorLoadTimer);
+  session.ready = false;
+  lockWorkspace(false);
+  const retry = make("button", "secondary", "重新打开方案");
+  retry.onclick = () =>
+    loadProject(session.project.id, session.variant.id).catch((e) =>
+      toast(e.message),
+    );
+  $("editor-loading").replaceChildren(make("p", "", message), retry);
+  $("editor-loading").hidden = false;
+  toast(message);
+}
+function replaceEditorFrame(src) {
+  const previous = $("designer");
+  const frame = previous.cloneNode(false);
+  frame.src = src;
+  previous.replaceWith(frame);
+}
 window.addEventListener("message", async (event) => {
   if (
     event.origin !== location.origin ||
@@ -146,6 +167,7 @@ window.addEventListener("message", async (event) => {
     return;
   }
   if (data.type === "ready") {
+    clearTimeout(editorLoadTimer);
     current.ready = true;
     lockWorkspace(workspaceLocked, "正在保存当前方案…");
     showModelWarnings(current, data.missingModels, data.modelWarnings);
@@ -193,18 +215,7 @@ window.addEventListener("message", async (event) => {
     if (selectedFurniture && selectedFurniture !== previousSelection)
       $("selection-details").scrollIntoView({ block: "nearest" });
   }
-  if (data.type === "error") {
-    current.ready = false;
-    lockWorkspace(false);
-    const retry = make("button", "secondary", "重新打开方案");
-    retry.onclick = () =>
-      loadProject(current.project.id, current.variant.id).catch((e) =>
-        toast(e.message),
-      );
-    $("editor-loading").replaceChildren(make("p", "", data.message), retry);
-    $("editor-loading").hidden = false;
-    toast(data.message);
-  }
+  if (data.type === "error") showEditorError(current, data.message);
 });
 function clearPending() {
   pending = null;
@@ -503,6 +514,7 @@ async function openProject(projectId, variantId) {
   const project = await api("/api/projects/" + projectId),
     variant =
       project.variants.find((v) => v.id === variantId) ?? project.variants[0];
+  clearTimeout(editorLoadTimer);
   current?.dispose();
   for (const r of requests.values()) {
     clearTimeout(r.timer);
@@ -562,7 +574,13 @@ async function openProject(projectId, variantId) {
     make("p", "", "正在打开你的设计…"),
   );
   $("editor-loading").hidden = false;
-  $("designer").src = `/editor/${project.id}/${variant.id}?load=${Date.now()}`;
+  // The previous frame has already saved. Closing it before a replacement
+  // loads lets the browser retire the old document and its WebGL resources.
+  replaceEditorFrame(`/editor/${project.id}/${variant.id}?load=${Date.now()}`);
+  editorLoadTimer = setTimeout(() => {
+    if (!session.ready)
+      showEditorError(session, "设计器打开超时，请重新打开方案。");
+  }, 45000);
 }
 async function goHome() {
   return inWorkspace(async (session) => {
@@ -574,6 +592,7 @@ async function goHome() {
 }
 function leaveEditor() {
   clearPending();
+  clearTimeout(editorLoadTimer);
   current?.dispose();
   current = null;
   for (const request of requests.values()) {
@@ -581,7 +600,7 @@ function leaveEditor() {
     request.reject(new Error("项目已关闭"));
   }
   requests.clear();
-  $("designer").src = "about:blank";
+  replaceEditorFrame("about:blank");
   $("editor-view").hidden = true;
   $("project-toolbar").hidden = true;
   $("toggle-chat").hidden = true;

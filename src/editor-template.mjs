@@ -112,11 +112,11 @@ adapt(
   '}),n={plan:Ca(),from:v1()||"",time:Date.now(),models:e,underlays:lI(),fmLib:Lh()},i=JSON.stringify(n)',
   '});const underlays=lI().map((u,i)=>u?.src==="preset"?{...u,src:eh(i)?.src}:u);const contents=["当前方案和批注"];if(underlays.some(u=>u?.src))contents.push("描图底图");if(e.length)contents.push("自定义模型（"+e.map(r=>r.name).join("、")+"）");if(!await wo("导出离线分享文件","文件包含"+contents.join("、")+"。","导出"))return;const n={plan:Ca(),from:v1()||"",time:Date.now(),models:e,underlays},i=JSON.stringify(n)',
 );
-// Drawing tools can complete without WebGL animation frames. Cancel the old
-// camera move and its timers before leaving the scene to prevent late updates.
+// Open straight into the initial overview. Drawing tools can also leave the
+// 3D view without waiting for a camera animation or WebGL frame.
 adapt(
   "async function Aa(t){if(t===k.view||k.transitioning)return;",
-  'let houseViewTimer,houseFitTimer;async function Aa(t,immediate=false){if(immediate&&t==="2d"){if(k.view===t&&!k.transitioning&&!ys)return;clearTimeout(houseViewTimer);clearTimeout(houseFitTimer);_o(!0);if(ys){ys=null;zt.enabled=!he.active}A2.dataset.view=t;k.view=t;k.transitioning=!1;document.querySelectorAll("#viewSeg button").forEach(n=>n.classList.toggle("on",n.dataset.view===t));Ni();return}if(t===k.view||k.transitioning)return;',
+  'let houseViewTimer,houseFitTimer;async function Aa(t,immediate=false){if(immediate&&(t==="2d"||t==="3d")){if(k.view===t&&!k.transitioning&&!ys)return;clearTimeout(houseViewTimer);clearTimeout(houseFitTimer);_o(!0);if(ys){ys=null;zt.enabled=!he.active}if(t==="3d")qT();A2.dataset.view=t;k.view=t;k.transitioning=!1;document.querySelectorAll("#viewSeg button").forEach(n=>n.classList.toggle("on",n.dataset.view===t));if(t==="2d")Ni();Nt("view");return}if(t===k.view||k.transitioning)return;',
 );
 adapt(
   "k.view=t,setTimeout(()=>Yi(jo(),1400,()=>{k.transitioning=!1}),380)",

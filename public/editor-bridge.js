@@ -57,7 +57,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       while (D.app.transitioning || D.S3.isAnimating()) {
         if (performance.now() > deadline)
           throw new Error("视图加载超时，请重新打开方案");
-        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await new Promise((resolve) => setTimeout(resolve, 50));
       }
     };
     const state = () => ({
@@ -275,9 +275,8 @@ window.addEventListener("DOMContentLoaded", async () => {
       D.app.plan.furniture.length
     ) {
       try {
-        await D.setView("3d");
-        await settleView();
-        D.fitOverview();
+        await D.setView("3d", true);
+        D.fitOverview(1.08, false);
       } catch {
         await D.setView("2d", true);
         D.fit2D();

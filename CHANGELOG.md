@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.1.7-rc.6 — 2026-12-07 (Windows prerelease)
+## 0.1.7-rc.7 — 2026-12-07 (Windows prerelease)
+
+- Retire the previous editor frame on navigation, open the 3D overview without waiting for a camera animation, and offer a retry if the editor stops opening.
+- Limit browser test interception to the requests exercised by the test. Recover from an interrupted local bootstrap without printing the session token.
+
+## 0.1.7-rc.6 — 2026-12-07 (unpublished candidate)
 
 - Review and save plans above 16 MB that were accepted by the JSON importer.
 - Open, edit, export and restore projects whose plan images are unavailable. Keep the attachment references and calibration until the user replaces the underlay.

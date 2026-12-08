@@ -56,29 +56,45 @@ try {
   browser = await launchQaBrowser(1366, 900);
   page = await browser.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.setRequestInterception(true);
+  const network = await page.createCDPSession();
+  await network.send("Fetch.enable", {
+    patterns: [
+      { urlPattern: app.origin + "/api/agent/status" },
+      { urlPattern: app.origin + "/api/projects/*/variants/*/save" },
+    ],
+  });
   let holdSave = false,
     held,
     onHeld;
-  page.on("request", (request) => {
-    if (request.url().endsWith("/api/agent/status")) {
-      const gemini = JSON.parse(request.postData()).agent === "gemini";
-      return request.respond({
-        contentType: "application/json",
-        body: JSON.stringify({
+  network.on("Fetch.requestPaused", ({ requestId, request }) => {
+    const controls = {
+      continue: () => network.send("Fetch.continueRequest", { requestId }),
+      respond: (status, body) =>
+        network.send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: status,
+          responseHeaders: [
+            { name: "Content-Type", value: "application/json" },
+          ],
+          body: Buffer.from(JSON.stringify(body)).toString("base64"),
+        }),
+    };
+    if (request.url.endsWith("/api/agent/status")) {
+      const gemini = JSON.parse(request.postData).agent === "gemini";
+      controls
+        .respond(200, {
           available: true,
           loggedIn: gemini ? null : true,
           message: gemini ? "已找到 CLI，发送时验证资格" : "已登录",
-        }),
-      });
-    }
-    if (request.url().endsWith("/save") && holdSave) {
+        })
+        .catch((error) => errors.push(error.message));
+    } else if (holdSave) {
       holdSave = false;
-      held = request;
+      held = controls;
       onHeld();
-      return;
+    } else {
+      controls.continue().catch((error) => errors.push(error.message));
     }
-    return request.continue();
   });
   const shot = (name) =>
     page.screenshot({ path: join(directory, name + ".png") });
@@ -208,10 +224,13 @@ try {
   assert.equal(await frame.evaluate(() => window.__designer.undo()), false);
   measurements.pose = stablePose;
   pass(
-    "Initial 3D bird's-eye pose remains stable after upstream transition; undo baseline is isolated",
+    "Initial 3D opens at the settled bird's-eye pose and keeps the undo baseline isolated",
   );
 
   // Delay a navigation save and simulate a queued edit inside the old frame.
+  await page.$eval("#designer", (el) => {
+    window.outgoingEditor = new WeakRef(el);
+  });
   let resolveHeld;
   const saving = new Promise((r) => {
     resolveHeld = r;
@@ -241,6 +260,12 @@ try {
   });
   await held.continue();
   frame = await ready(second.id);
+  assert.equal(
+    await page.evaluate(
+      () => window.outgoingEditor.deref()?.isConnected ?? false,
+    ),
+    false,
+  );
   await frame.waitForFunction(
     () => window.__designer.app.plan.name === "方案 B",
   );
@@ -277,11 +302,7 @@ try {
     }),
   ]);
   assert.equal(await page.$eval("#designer", (e) => e.inert), true);
-  await held.respond({
-    status: 500,
-    contentType: "application/json",
-    body: '{"error":"测试：磁盘暂时不可用"}',
-  });
+  await held.respond(500, { error: "测试：磁盘暂时不可用" });
   await page.waitForFunction(() =>
     document.querySelector("#toast").textContent.includes("磁盘暂时不可用"),
   );

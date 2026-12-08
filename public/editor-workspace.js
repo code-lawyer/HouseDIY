@@ -135,13 +135,13 @@ window.addEventListener("DOMContentLoaded", () => {
   const drawingTools = make("div", "atelier-drawing-tools");
   drawingTools.append($("layerSeg"), $("toolHint"));
   stage.append(drawingTools);
-  D.fitOverview = (margin = 1.08) => {
+  D.fitOverview = (margin = 1.08, render = true) => {
     const pose = D.S3.birdPose();
     const aspect =
       $("pane3d").clientWidth / Math.max(1, $("pane3d").clientHeight);
     pose.r *= margin / Math.min(1, Math.max(0.1, aspect));
     D.S3.setPose({ ...pose, p: 0.45, t: -0.25 });
-    D.S3.renderNow();
+    if (render) D.S3.renderNow();
   };
   let cameraTimer;
   const fitSplit = () => {
