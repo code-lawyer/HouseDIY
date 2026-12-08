@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [editor, recovery, models, portable]
+        suite: [editor, recovery, models]
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -41,11 +41,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-        if: matrix.suite != 'portable'
-      - run: npm ci
-        if: matrix.suite == 'portable'
       - name: Install the locked Chrome for Testing version
-        if: matrix.suite != 'portable'
         shell: pwsh
         run: |
           $version = node -p "require('puppeteer-core').PUPPETEER_REVISIONS.chrome"
@@ -64,7 +60,7 @@ jobs:
         if: matrix.suite == 'models'
         run: npm run test:models
       - name: Upload browser failure evidence
-        if: failure() && matrix.suite != 'portable'
+        if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: HouseDIY-windows-${{ matrix.suite }}-failure-${{ github.run_attempt }}
@@ -76,17 +72,30 @@ jobs:
             .qa/model-assets/results.json
             .qa/model-assets/failure.png
           if-no-files-found: ignore
+
+  portable:
+    name: Windows portable
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - name: Build the Windows portable application
-        if: matrix.suite == 'portable'
         run: npm run build
       - name: Open and exercise the packaged application
-        if: matrix.suite == 'portable'
         env:
           HOUSEDIY_PLAN_FIXTURE: examples/demo-plan.json
         run: npm run test:package
       - name: Bind the tested executable to the source commit
         id: release-proof
-        if: matrix.suite == 'portable'
         shell: pwsh
         run: |
           $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
@@ -107,8 +116,15 @@ jobs:
           Set-Content -Encoding ascii -LiteralPath "release/HouseDIY-$version-portable.sha256" -Value "$sha  $asset"
           Copy-Item -LiteralPath .qa/packaged/results.json -Destination "release/HouseDIY-$version-test-results.json"
           "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Attest the verified release files
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release/HouseDIY-${{ steps.release-proof.outputs.version }}-portable.exe
+            release/HouseDIY-${{ steps.release-proof.outputs.version }}-portable.sha256
+            release/HouseDIY-${{ steps.release-proof.outputs.version }}-test-results.json
       - name: Upload the verified Windows artifact
-        if: matrix.suite == 'portable'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: HouseDIY-windows-x64-${{ github.sha }}

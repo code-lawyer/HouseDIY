@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.1.7-rc.7 — 2026-12-07 (Windows prerelease)
+## 0.1.7-rc.8 — 2026-12-07 (Windows prerelease)
+
+- Keep status messages from intercepting clicks on the editor toolbar.
+- Release thumbnail rendering resources after a GLB import. Save the current design before repairing a GLB and allow enough time for software rendering.
+- Generate GitHub build attestations for the tested portable executable, checksum and report.
+
+## 0.1.7-rc.7 — 2026-12-07 (unpublished candidate)
 
 - Retire the previous editor frame on navigation, open the 3D overview without waiting for a camera animation, and offer a retry if the editor stops opening.
 - Limit browser test interception to the requests exercised by the test. Recover from an interrupted local bootstrap without printing the session token.

@@ -61,11 +61,12 @@ function rpc(action, payload, session = current) {
   if (action === "checks")
     payload = { preferences: session.project.designPreferences };
   const requestId = ++requestSequence;
+  const timeout = action === "restoreModel" ? 90000 : 20000;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       requests.delete(requestId);
       reject(new Error("设计器没有及时响应，请保存后重新打开项目"));
-    }, 20000);
+    }, timeout);
     requests.set(requestId, { resolve, reject, timer });
     $("designer").contentWindow.postMessage(
       { source: "housediy-shell", requestId, action, payload },
@@ -93,6 +94,7 @@ function lockWorkspace(locked, label) {
     "selection-details",
     "design-scope",
     "layout-feedback",
+    "model-feedback",
     "image-recovery",
   ])
     $(id).inert = unavailable;
@@ -275,8 +277,8 @@ function showModelWarnings(session, missing = [], warnings = []) {
       try {
         await inWorkspace(async () => {
           requireSession(session);
-          await rpc("restoreModel", { id: model.id, file }, session);
           await saveNow(undefined, session);
+          await rpc("restoreModel", { id: model.id, file }, session);
           await openProject(session.project.id, session.variant.id);
         }, "正在恢复模型…");
       } catch (error) {

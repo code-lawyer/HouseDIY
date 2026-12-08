@@ -11,7 +11,13 @@ HouseDIY 是面向单层住宅的 Windows 桌面设计工具。导入户型图�
 1. 在发布页打开最上方的 Windows 测试版，从 Assets 下载同一版本的便携 EXE 和 `.sha256` 文件。当前是未签名的测试版。在下载目录运行以下 PowerShell 命令，用实际文件名校验 SHA-256，确认一致后双击 EXE。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath .\HouseDIY-0.1.7-rc.7-portable.exe
+   Get-FileHash -Algorithm SHA256 -LiteralPath .\HouseDIY-0.1.7-rc.8-portable.exe
+   ```
+
+   安装了 GitHub CLI 时，可以另外核验由仓库工作流生成的制品来源。
+
+   ```powershell
+   gh attestation verify .\HouseDIY-0.1.7-rc.8-portable.exe -R code-lawyer/HouseDIY
    ```
 
    从旧版升级时，请先退出程序并备份整个 `workspace`。rc.4 会在下次保存旧项目时将图片迁移到 `workspace/images`。回退到 rc.3 时请还原升级前的工作区备份。

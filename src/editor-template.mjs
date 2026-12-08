@@ -33,6 +33,16 @@ adapt(
 // see the internal calls, and the subscription was previously debug-only.
 adapt("emit:Nt,fit2D:Ni", "emit:Nt,on:w0,fit2D:Ni");
 adapt("function JL(){", "function JL(){if(window.__HOUSEDIY__)return null;");
+// Thumbnail renderers create their own WebGL contexts. Release the context
+// immediately after capture so repeated imports cannot crowd out the editor.
+adapt(
+  "function lN(t){const e=new Ph({antialias:!0,alpha:!0,preserveDrawingBuffer:!0});e.setSize(256,256),e.outputColorSpace=It;const n=new Ra;n.add(t)",
+  "function lN(t){const e=new Ph({antialias:!0,alpha:!0,preserveDrawingBuffer:!0}),n=new Ra;try{e.setSize(256,256),e.outputColorSpace=It;n.add(t)",
+);
+adapt(
+  "return e.dispose(),n.remove(t),{top:r,icon:f}}async function cN",
+  "return{top:r,icon:f}}finally{n.remove(t);e.dispose();e.forceContextLoss()}}async function cN",
+);
 adapt("async function cN(t){", "async function cN(t,desktopId){");
 adapt(
   "o={id:jt(),name:t.name.replace(/\\.(glb|gltf)$/i",

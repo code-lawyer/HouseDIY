@@ -793,6 +793,7 @@ label small {
 }
 #toast {
   position: fixed;
+  pointer-events: none;
   bottom: 25px;
   left: 50%;
   transform: translateX(-50%);

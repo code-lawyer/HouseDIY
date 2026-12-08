@@ -32,7 +32,8 @@ try {
     // cache. Retire the renderer and GPU process from the previous workspace.
     await browser?.close();
     browser = await launchQaBrowser(1366, 768);
-    page = await browser.newPage();
+    const [initialPage] = await browser.pages();
+    page = initialPage ?? (await browser.newPage());
     page.on("pageerror", (error) => errors.push(error.message));
     await navigateQaPage(page, app.url);
     await page.waitForSelector(".project-card", { timeout: 60000 });
@@ -330,27 +331,38 @@ try {
   other.write("0.35", colorAt, "ascii");
   const otherPath = join(downloads, "other-tetrahedron.glb");
   writeFileSync(otherPath, other);
-  const repairResponse = () =>
-    page.waitForResponse(
-      (r) =>
-        r.url().endsWith("/api/models/" + id) &&
-        r.request().method() === "PUT" &&
-        JSON.parse(r.request().postData()).repair === true,
-    );
-  const wrong = repairResponse();
-  await (await page.$("#model-feedback input")).uploadFile(otherPath);
-  assert.equal((await wrong).status(), 409);
+  async function submitRepair(file) {
+    const input = await page.$("#model-feedback input");
+    try {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/api/models/" + id) &&
+            r.request().method() === "PUT" &&
+            JSON.parse(r.request().postData()).repair === true,
+          { timeout: 90000 },
+        ),
+        input.uploadFile(file),
+      ]);
+      return response.status();
+    } finally {
+      await input.dispose();
+    }
+  }
+  phase = "reject a different GLB during damaged model repair";
+  assert.equal(await submitRepair(otherPath), 409);
   await page.waitForFunction(
     () =>
       document.querySelector("#toast").textContent.includes("原始校验值") &&
       document.querySelector("#editor-view").getAttribute("aria-busy") ===
         "false",
+    { polling: 100 },
   );
   assert.equal(readFileSync(damagedFile, "utf8"), fragment);
   const damagedSource = await page.$eval("#designer", (el) => el.src);
-  const fixed = repairResponse();
-  await (await page.$("#model-feedback input")).uploadFile(fixture);
-  assert.equal((await fixed).status(), 200);
+  phase = "persist the original GLB during damaged model repair";
+  assert.equal(await submitRepair(fixture), 200);
+  phase = "reopen the repaired model without losing its instance";
   editor = await repairedFrame(damagedSource);
   await verifyRendered(editor, id);
   const backups = readdirSync(modelsDir).filter((name) =>

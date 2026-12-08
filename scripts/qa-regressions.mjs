@@ -763,6 +763,9 @@ try {
   });
   await shot("editable-import-check");
   await frame.click('.atelier-toolbar [aria-controls="inspector"]');
+  await frame.waitForSelector('#inspector input[data-k="y"]', {
+    visible: true,
+  });
   await frame.click('#inspector input[data-k="y"]');
   await page.keyboard.down("Control");
   await page.keyboard.press("a");
