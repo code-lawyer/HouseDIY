@@ -44,17 +44,19 @@ export function createProjectImages(workspace) {
       const data = readFileSync(file, "utf8");
       if (digest(data) === hash) return data;
     } catch (error) {
-      if (error.code !== "ENOENT") throw error;
+      if (!["ENOENT", "EACCES", "EPERM", "ENOTDIR"].includes(error.code))
+        throw error;
     }
     const error = new Error(
-      `图片附件 source-${hash}.txt 缺失或校验失败，请从备份恢复到 workspace/images。`,
+      `图片附件 source-${hash}.txt 缺失、无法读取或校验失败，请从备份恢复到 workspace/images。`,
     );
     error.status = 422;
     throw error;
   }
 
   function pack(project) {
-    let { image, underlay } = project;
+    const { missingImages, ...record } = project;
+    let { image, underlay } = record;
     if (image?.originalDataUrl) {
       const { originalDataUrl, ...rest } = image;
       image = {
@@ -79,26 +81,50 @@ export function createProjectImages(workspace) {
           src === project.image?.dataUrl ? image.dataSha256 : store(src),
       };
     }
-    return { ...project, image, underlay };
+    return { ...record, image, underlay };
+  }
+
+  function readAvailable(hash) {
+    try {
+      return load(hash);
+    } catch (error) {
+      if (error.status !== 422) throw error;
+      return null;
+    }
   }
 
   function loadUnderlay(underlay) {
     if (!underlay?.srcSha256) return underlay;
     const { srcSha256, ...rest } = underlay;
-    return { ...rest, src: load(srcSha256) };
+    const src = readAvailable(srcSha256);
+    return src === null ? null : { ...rest, src };
   }
 
   function unpack(project) {
     let { image, underlay } = project;
+    const missingImages = [];
+    const expectedUnderlay = Boolean(underlay?.srcSha256);
     if (image?.dataSha256) {
       const { dataSha256, ...rest } = image;
-      image = { ...rest, dataUrl: load(dataSha256) };
+      const dataUrl = readAvailable(dataSha256);
+      image = rest;
+      if (dataUrl === null) missingImages.push("preview");
+      else image.dataUrl = dataUrl;
       if (underlay?.srcSha256 === dataSha256) {
         const { srcSha256, ...calibration } = underlay;
-        underlay = { ...calibration, src: image.dataUrl };
+        underlay = dataUrl === null ? null : { ...calibration, src: dataUrl };
       }
     }
-    return { ...project, image, underlay: loadUnderlay(underlay) };
+    underlay = loadUnderlay(underlay);
+    if (expectedUnderlay && !underlay) missingImages.push("underlay");
+    // This is a display copy. The persisted references remain available for
+    // a backup restore even when the loaded project has no usable image.
+    return {
+      ...project,
+      image,
+      underlay,
+      ...(missingImages.length ? { missingImages } : {}),
+    };
   }
 
   function hashes(project) {

@@ -2,16 +2,16 @@
 
 HouseDIY 是面向单层住宅的 Windows 桌面设计工具。导入户型图后，可以在 2D、3D 或分屏里描墙、布置家具，也可以用 AI 生成布局，再通过对话或手动编辑调整方案。
 
-[下载 Windows x64 便携版](https://github.com/code-lawyer/HouseDIY/releases/download/v0.1.7-rc.5/HouseDIY-0.1.7-rc.5-portable.exe) · [SHA-256 校验文件](https://github.com/code-lawyer/HouseDIY/releases/download/v0.1.7-rc.5/HouseDIY-0.1.7-rc.5-portable.sha256) · [v0.1.7-rc.5 发布说明](https://github.com/code-lawyer/HouseDIY/releases/tag/v0.1.7-rc.5)
+[下载 Windows x64 便携版与校验文件](https://github.com/code-lawyer/HouseDIY/releases)
 
 ![HouseDIY v0.1.7-rc.3 中的日光客厅示例、3D 编辑区与 AI 对话侧栏](docs/images/0.1.7-rc.3-editor.png)
 
 ## 快速开始
 
-1. 下载便携 EXE 和校验文件。当前是未签名的测试版。在下载目录运行以下 PowerShell 命令，比对校验文件中的 SHA-256，确认一致后双击 EXE。
+1. 在发布页打开最上方的 Windows 测试版，从 Assets 下载同一版本的便携 EXE 和 `.sha256` 文件。当前是未签名的测试版。在下载目录运行以下 PowerShell 命令，用实际文件名校验 SHA-256，确认一致后双击 EXE。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath .\HouseDIY-0.1.7-rc.5-portable.exe
+   Get-FileHash -Algorithm SHA256 -LiteralPath .\HouseDIY-0.1.7-rc.6-portable.exe
    ```
 
    从旧版升级时，请先退出程序并备份整个 `workspace`。rc.4 会在下次保存旧项目时将图片迁移到 `workspace/images`。回退到 rc.3 时请还原升级前的工作区备份。
@@ -25,6 +25,7 @@ HouseDIY 是面向单层住宅的 Windows 桌面设计工具。导入户型图�
 - **识图和描墙。** 导入后会保留可下载的原图。填写两侧最外墙中线的水平跨度可校准尺寸。AI 可生成 1–3 套共用墙体、家具布局各异的方案。识别中断后仍可打开底图或已生成的草稿，继续描墙、重试或手动定位门窗。
 - **手动与对话编辑。** 可以选中家具再说「把沙发换成暖米色」或「向右移动 20 厘米」。应用 AI 修改前会检查门口通行、碰撞等问题。AI 默认固定墙体与门窗。解锁后，相关修改需确认，承重墙与结构待核实的墙仍受保护。 [设计检查说明](docs/design-checks.md)
 - **保存与分享。** 项目自动保存在本机，可另存方案或撤销当前会话中的编辑。回收站支持恢复项目、永久删除单项以及清空。单层 JSON 可随附所引用的自定义 GLB，便于继续编辑。独立 HTML 可离线打开，A3 PDF 可用于沟通设计。
+- **恢复底图。** 底图附件无法读取时，仍可打开方案、调整布局和导出。可以在「空间」中导入新底图，或从备份还原 `workspace/images` 中的附件后重开项目，继续使用已保存的定标。
 - **尺寸与结构。** 识图和 PDF 图纸提供设计草稿。尺寸、门洞和承重信息需按现场测量与结构审核确认。
 
 ## 配置 AI
@@ -36,7 +37,7 @@ HouseDIY 是面向单层住宅的 Windows 桌面设计工具。导入户型图�
 
 Gemini CLI 入口面向符合资格的组织账号，识图依赖 CLI 的 ACP 图片能力。Claude Code 连接使用用户自行安装和登录的原版 CLI，适用 Anthropic 的接入条款。 [Gemini CLI 官方说明](https://github.com/google-gemini/gemini-cli#gemini-cli) · [Claude Code 条款](https://code.claude.com/docs/en/legal-and-compliance#can-customers-offer-claude-code-in-their-products)
 
-本版的自动验收使用模拟 CLI 和模拟 API 响应。 [本版验收记录](https://github.com/code-lawyer/HouseDIY/releases/tag/v0.1.7-rc.5)
+自动验收使用模拟 CLI 和模拟 API 响应。每个 Windows 版本的 Assets 中有对应的测试记录。 [发布页](https://github.com/code-lawyer/HouseDIY/releases)
 
 ## 数据与隐私
 
@@ -48,12 +49,11 @@ Gemini CLI 入口面向符合资格的组织账号，识图依赖 CLI 的 ACP �
 
 仓库提供的 `scripts/upgrade-portable.ps1` 可在 Windows 上核对同名 `.sha256` 文件、备份并校验工作区，再更新桌面快捷方式。
 
-使用 Node.js 24。以下命令检出当前测试版对应的源码。Windows x64 环境可构建便携程序。
+使用 Node.js 24。若要重建已发布的测试版，可先从发布页取得对应的 Git 标签。Windows x64 环境可构建便携程序。
 
 ```sh
 git clone https://github.com/code-lawyer/HouseDIY.git
 cd HouseDIY
-git switch --detach v0.1.7-rc.5
 npm ci
 npm start
 ```

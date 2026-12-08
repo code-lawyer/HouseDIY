@@ -548,36 +548,103 @@ export function applyOperations(input, operations) {
       : [],
   };
 }
+function excerpt(text, limit) {
+  if (typeof text !== "string") return "";
+  if (text.length <= limit) return text;
+  const beginning = Math.floor(limit * 0.75);
+  return text.slice(0, beginning) + "…" + text.slice(-(limit - beginning - 1));
+}
 function siteNote(comment) {
   const note = { id: comment.id };
-  if (typeof comment.text === "string")
-    note.text =
-      comment.text.length > 240 ? comment.text.slice(0, 240) : comment.text;
+  if (typeof comment.text === "string") note.text = excerpt(comment.text, 240);
   if (comment.x != null) note.x = comment.x;
   if (comment.y != null) note.y = comment.y;
   if (comment.resolved != null) note.resolved = comment.resolved;
+  if (comment.replies?.length) {
+    note.replies = comment.replies
+      .slice(-8)
+      .map(({ text }) => excerpt(text, 480))
+      .filter(Boolean);
+    if (note.replies.length !== comment.replies.length)
+      note.replyCount = comment.replies.length;
+  }
   return note;
 }
-function servicePoint(item) {
+function routePoints(points) {
+  if (!Array.isArray(points) || points.length > 96) return undefined;
+  const positions = points.map((p) =>
+    Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p?.x, y: p?.y },
+  );
+  return positions.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))
+    ? positions
+    : undefined;
+}
+function contextRows(values, budget, summarize) {
+  const rows = [];
+  for (const value of values) {
+    const row = summarize(value);
+    if (row === undefined) continue;
+    const size = JSON.stringify(row).length + 1;
+    if (size > budget) continue;
+    rows.push(row);
+    budget -= size;
+  }
+  return rows;
+}
+function servicePoint(item, route) {
   const point = { id: item.id, kind: item.kind, x: item.x, y: item.y };
   if (item.h != null) point.h = item.h;
   if (item.name) point.name = item.name;
   if (item.rot != null) point.rot = item.rot;
   if (Array.isArray(item.pts)) point.points = item.pts.length;
+  if (route) point.pts = route;
   if (Array.isArray(item.links) && item.links.length)
     point.links = item.links.slice(0, 8);
   return point;
 }
 function mepSummary(mep = {}) {
-  const edits = mep.edits && typeof mep.edits === "object" ? mep.edits : {};
+  const routes = Object.entries(
+    mep.edits && typeof mep.edits === "object" ? mep.edits : {},
+  );
+  const edits = contextRows(routes, 10_000, ([key, route]) => {
+    const pts = routePoints(route?.pts ?? route);
+    if (pts) return [key, pts];
+  });
+  const customRoutes = Array.isArray(mep.custom) ? mep.custom : [];
+  const custom = contextRows(customRoutes, 10_000, (route) => {
+    const pts = routePoints(route?.pts);
+    if (pts) return { id: route.id, sys: route.sys, via: route.via, pts };
+  });
+  const removed = contextRows(
+    Array.isArray(mep.removed) ? mep.removed : [],
+    2_000,
+    (key) => (typeof key === "string" ? key : undefined),
+  );
   return {
     ...(mep.power != null ? { power: mep.power } : {}),
     ...(mep.water != null ? { water: mep.water } : {}),
-    editCount: Object.keys(edits).length,
+    ...(mep.floorStyle != null ? { floorStyle: mep.floorStyle } : {}),
+    editCount: routes.length,
+    ...(edits.length ? { edits: Object.fromEntries(edits) } : {}),
+    ...(custom.length ? { custom } : {}),
+    ...(customRoutes.length > custom.length
+      ? { customCount: customRoutes.length }
+      : {}),
+    ...(removed.length ? { removed } : {}),
   };
 }
 export function sceneContext(plan, selection) {
   const nodes = new Map(plan.nodes.map((n) => [n.id, n]));
+  const comments = contextRows(plan.comments, 12_000, siteNote);
+  const deviceRoutes = new Map(
+    contextRows(plan.elec, 8_000, (item) => {
+      const pts = routePoints(item.pts);
+      if (pts) return [item.id, pts];
+    }),
+  );
+  const prices = contextRows(Object.entries(plan.prices ?? {}), 4_000, (row) =>
+    Number.isFinite(row[1]) && row[1] >= 0 ? row : undefined,
+  );
   const scene = {
     name: plan.name,
     units: "mm; x 向右,y 向下; 家具坐标是中心",
@@ -606,9 +673,15 @@ export function sceneContext(plan, selection) {
     beams: plan.beams.map((item) => ({ ...item })),
     measures: plan.measures.map((item) => ({ ...item })),
     voids: plan.voids.map((item) => ({ ...item })),
-    comments: plan.comments.map(siteNote),
-    elec: plan.elec.map(servicePoint),
+    comments,
+    ...(plan.comments.length > comments.length
+      ? { commentCount: plan.comments.length }
+      : {}),
+    elec: plan.elec.map((item) =>
+      servicePoint(item, deviceRoutes.get(item.id)),
+    ),
     mep: mepSummary(plan.mep),
+    ...(prices.length ? { prices: Object.fromEntries(prices) } : {}),
   };
   if (Array.isArray(plan.pendingOpenings))
     scene.pendingOpenings = plan.pendingOpenings.map((item) => ({ ...item }));

@@ -1357,6 +1357,11 @@ body {
 .file-diagnostics summary {
   cursor: pointer;
 }
+#image-availability:empty {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
 .file-diagnostics button {
   margin: 4px;
 }

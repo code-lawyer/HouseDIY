@@ -1,10 +1,15 @@
-import puppeteer from "puppeteer-core";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { startServer } from "../src/server.mjs";
 import { demoPlan, applyOperations } from "../src/model.mjs";
 import { mockProvider, recognition } from "../tests/mock-provider.mjs";
+import {
+  captureQaFailure,
+  launchQaBrowser,
+  navigateQaPage,
+  waitForEditor,
+} from "./qa-browser.mjs";
 
 const directory = resolve(
   process.env.HOUSEDIY_REGRESSION_DIR || ".qa/regressions",
@@ -41,31 +46,15 @@ app.store.setDesignPreferences(wallProject.id, {
 const checks = [],
   errors = [],
   measurements = {};
-let browser;
+let browser, page;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const pass = (name) => {
   checks.push(name);
   console.log("PASS " + name);
 };
 try {
-  browser = await puppeteer.launch({
-    executablePath:
-      process.env.HOUSEDIY_BROWSER ||
-      [
-        "C:/Program Files/Google/Chrome/Application/chrome.exe",
-        "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-      ].find(existsSync),
-    headless: true,
-    args: [
-      "--no-proxy-server",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-      "--disable-background-timer-throttling",
-    ],
-    defaultViewport: { width: 1600, height: 980 },
-    protocolTimeout: 60000,
-  });
-  const page = await browser.newPage();
+  browser = await launchQaBrowser(1366, 900);
+  page = await browser.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setRequestInterception(true);
   let holdSave = false,
@@ -93,30 +82,8 @@ try {
   });
   const shot = (name) =>
     page.screenshot({ path: join(directory, name + ".png") });
-  const ready = async (variantId = null) => {
-    const status = await page.waitForFunction(
-      (expectedVariantId) => {
-        if (document.querySelector("#editor-view").hidden) return false;
-        const editor = document.querySelector("#designer");
-        if (
-          expectedVariantId &&
-          !new URL(editor.src, location.href).pathname.endsWith(
-            `/${expectedVariantId}`,
-          )
-        )
-          return false;
-        const loading = document.querySelector("#editor-loading");
-        if (loading.hidden) return true;
-        return loading.querySelector("button") ? loading.innerText : false;
-      },
-      // Cold loads of the software renderer can exceed Puppeteer's default on CI.
-      { timeout: 90000, polling: 100 },
-      variantId,
-    );
-    const result = await status.jsonValue();
-    await status.dispose();
-    assert.equal(result, true, String(result));
-    const frame = await (await page.$("#designer")).contentFrame();
+  const ready = async (variantId) => {
+    const frame = await waitForEditor(page, { variantId });
     await frame.waitForFunction(
       () =>
         window.__designer &&
@@ -190,7 +157,7 @@ try {
         position: camera.position.toArray(),
       };
     });
-  await page.goto(app.url);
+  await navigateQaPage(page, app.url);
   await page.waitForSelector(".project-card");
   for (const [kind, state] of [
     ["codex", "ready"],
@@ -273,7 +240,7 @@ try {
     return d.app.plan.furniture[0].x;
   });
   await held.continue();
-  frame = await ready();
+  frame = await ready(second.id);
   await frame.waitForFunction(
     () => window.__designer.app.plan.name === "方案 B",
   );
@@ -1139,6 +1106,71 @@ try {
   pass(
     "An imported wall of unknown structure is labelled and protected in the manual renovation inspector",
   );
+
+  const originalUnderlay =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aUEkAAAAASUVORK5CYII=";
+  const imageProject = app.store.create({
+    name: "底图附件恢复",
+    variants: [{ name: "底图附件恢复", plan: demoPlan() }],
+    image: { dataUrl: originalUnderlay, width: 1, height: 1 },
+    underlay: {
+      src: originalUnderlay,
+      imgW: 1,
+      imgH: 1,
+      mmPerPx: 10,
+      x: 0,
+      y: 0,
+      opacity: 0.5,
+      visible: true,
+      locked: true,
+    },
+  });
+  const imageRecord = () =>
+    app.store.get(imageProject.id, { includeImages: false });
+  const originalHash = imageRecord().underlay.srcSha256;
+  writeFileSync(
+    join(app.store.directory, "images", `source-${originalHash}.txt`),
+    "incomplete image fixture",
+  );
+  await home();
+  frame = await open("底图附件恢复");
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#image-availability")
+      .textContent.includes("底图附件无法读取"),
+  );
+  const nextImageSave = () =>
+    page.waitForResponse(
+      (response) =>
+        response.url().includes(imageProject.id) &&
+        response.url().endsWith("/save"),
+    );
+  const imageSaved = nextImageSave();
+  await frame.evaluate(() => {
+    const d = window.__designer;
+    d.app.plan.furniture[0].color = "#123456";
+    d.commit();
+  });
+  assert.equal((await imageSaved).status(), 200);
+  assert.equal(imageRecord().variants[0].plan.furniture[0].color, "#123456");
+  assert.equal(imageRecord().underlay.srcSha256, originalHash);
+  await frame.click('.atelier-nav[data-panel="plan"]');
+  const replaced = nextImageSave();
+  await (await frame.waitForSelector("#ulFile")).uploadFile(inputFile);
+  assert.equal((await replaced).status(), 200);
+  assert.notEqual(imageRecord().underlay.srcSha256, originalHash);
+  assert.equal(imageRecord().image.dataSha256, originalHash);
+  await home();
+  await open("底图附件恢复");
+  assert.deepEqual(app.store.get(imageProject.id).missingImages, ["preview"]);
+  assert.match(
+    await page.$eval("#image-availability", (el) => el.textContent),
+    /识图参考图/,
+  );
+  pass(
+    "An unavailable underlay allows edits, retains its reference and can be replaced from the editor",
+  );
+
   writeFileSync(
     join(app.store.directory, "projects", "f0f0f0f0f0f0f0f0.json"),
     "{",
@@ -1158,23 +1190,12 @@ try {
     "A damaged project is identified in both lists while healthy projects still open",
   );
 } catch (error) {
-  if (browser) {
-    const pages = await browser.pages();
-    const failedPage = pages.at(-1);
-    measurements.failure = await failedPage
-      ?.evaluate(() => ({
-        toast: document.querySelector("#toast")?.textContent,
-        busy: document.querySelector("#editor-view")?.getAttribute("aria-busy"),
-        progress: document.querySelector("#chat-progress")?.textContent,
-        lastChat: document.querySelector("#messages .message:last-child")
-          ?.textContent,
-      }))
-      .catch(() => null);
-    console.error("Editor state on failure", measurements.failure);
-    await failedPage
-      ?.screenshot({ path: join(directory, "failure.png") })
-      .catch(() => {});
-  }
+  measurements.failure = await captureQaFailure(
+    page,
+    directory,
+    error,
+    checks.at(-1),
+  );
   throw error;
 } finally {
   writeFileSync(

@@ -58,7 +58,18 @@ test("image drafts share external attachments, and ordinary autosaves work witho
   assert.ok(!Object.hasOwn(saved, "underlay"));
   assert.equal(reopened.list()[0].id, p.id);
   reopened.addMessages(p.id, v.id, [{ role: "user", content: "已保存" }]);
-  assert.throws(() => reopened.get(p.id), /workspace\/images/);
+  const partial = reopened.get(p.id);
+  assert.deepEqual(partial.missingImages, ["preview", "underlay"]);
+  assert.equal(partial.underlay, null);
+  assert.equal(partial.variants[0].plan.name, "更新后的方案");
+  assert.equal(
+    JSON.parse(readFileSync(file)).underlay.srcSha256,
+    record.underlay.srcSha256,
+  );
+  assert.equal(
+    Object.hasOwn(JSON.parse(readFileSync(file)), "missingImages"),
+    false,
+  );
   renameSync(dir + "-offline", dir);
   assert.equal(reopened.get(p.id).underlay.src, image.dataUrl);
   assert.equal(reopened.get(p.id).variants[0].plan.name, "更新后的方案");
@@ -106,10 +117,11 @@ test("purge keeps shared images, trashed references and assets with unknown owne
   purge(a);
   assert.equal(readdirSync(dir).length, 2);
   renameSync(dir, dir + "-offline");
-  assert.throws(() => store.restore(b.id, 1), /workspace\/images/);
-  assert.equal(store.listTrash()[0].id, b.id);
-  renameSync(dir + "-offline", dir);
   const restored = store.restore(b.id, 1);
+  assert.deepEqual(restored.missingImages, ["preview", "underlay"]);
+  assert.equal(store.listTrash().length, 0);
+  renameSync(dir + "-offline", dir);
+  assert.equal(store.get(b.id).underlay.src, image.dataUrl);
   assert.equal(store.originalImage(b.id).dataUrl, image.originalDataUrl);
   store.trash(b.id, restored.lifecycle);
   const unreadable = join(store.directory, "projects", "0000000000000000.json");

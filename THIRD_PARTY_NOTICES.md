@@ -6,6 +6,7 @@
 - Revision: `dd5a61070ea0a251fb13a141cd9a282be36fd292`
 - License: MIT; full original notice is in `vendor/HOUSE-PLAN-DESIGNER-LICENSE`.
 - `vendor/designer.html` is an unmodified copy of upstream `assets/template.html`.
+- Windows build commands verify its SHA-256 against `vendor/DEPENDENCIES.json`.
 - `vendor/catalog.json` contains catalog defaults extracted from that editor.
 - At runtime HouseDIY enables the editor's debug bridge, bypasses its browser
   plan cache in favor of the desktop project store, injects the current project,

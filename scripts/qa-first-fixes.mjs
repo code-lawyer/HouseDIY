@@ -1,9 +1,14 @@
-import puppeteer from "puppeteer-core";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { startServer } from "../src/server.mjs";
 import { mockProvider } from "../tests/mock-provider.mjs";
+import {
+  captureQaFailure,
+  launchQaBrowser,
+  navigateQaPage,
+  waitForEditor,
+} from "./qa-browser.mjs";
 
 const directory = resolve(
   process.env.HOUSEDIY_FIRST_FIXES_DIR || ".qa/first-fixes",
@@ -11,7 +16,9 @@ const directory = resolve(
 mkdirSync(directory, { recursive: true });
 const dataDir = mkdtempSync(join(directory, "data-"));
 let app = await startServer({ dataDir }),
-  browser;
+  browser,
+  page,
+  failure;
 const mock = await mockProvider(),
   checks = [],
   errors = [];
@@ -31,22 +38,8 @@ const pass = (name) => {
   console.log("PASS " + name);
 };
 try {
-  browser = await puppeteer.launch({
-    executablePath:
-      process.env.HOUSEDIY_BROWSER ||
-      [
-        "C:/Program Files/Google/Chrome/Application/chrome.exe",
-        "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-      ].find(existsSync),
-    headless: true,
-    args: [
-      "--no-proxy-server",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-    ],
-    defaultViewport: { width: 1366, height: 900 },
-  });
-  const page = await browser.newPage();
+  browser = await launchQaBrowser(1366, 900);
+  page = await browser.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setRequestInterception(true);
   page.on("request", (r) =>
@@ -59,13 +52,12 @@ try {
       : r.continue(),
   );
   const ready = async () => {
+    const frame = await waitForEditor(page);
     await page.waitForFunction(
-      () =>
-        !document.querySelector("#editor-view").hidden &&
-        document.querySelector("#editor-loading").hidden &&
-        document.querySelector("#save-status").textContent === "已保存",
+      () => document.querySelector("#save-status").textContent === "已保存",
+      { polling: 200 },
     );
-    return (await page.$("#designer")).contentFrame();
+    return frame;
   };
   const send = async (text) => {
     await page.type("#chat-input", text);
@@ -77,7 +69,7 @@ try {
         !document.querySelector("#send-chat").hidden &&
         document.querySelector("#editor-loading").hidden,
     );
-  await page.goto(app.url);
+  await navigateQaPage(page, app.url);
   await page.waitForSelector(".project-card");
   await page.click(".project-card");
   let frame = await ready();
@@ -319,7 +311,7 @@ try {
   );
   await app.close();
   app = await startServer({ dataDir });
-  await page.goto(app.url);
+  await navigateQaPage(page, app.url);
   await page.waitForSelector(".empty-projects");
   assert.equal(app.store.list().length, 0);
   assert.equal(app.store.listTrash().length, 1);
@@ -337,18 +329,12 @@ try {
   );
   assert.deepEqual(errors, []);
 } catch (error) {
-  if (browser)
-    await (
-      await browser.pages()
-    )
-      .at(-1)
-      ?.screenshot({ path: join(directory, "failure.png") })
-      .catch(() => {});
+  failure = await captureQaFailure(page, directory, error, checks.at(-1));
   throw error;
 } finally {
   writeFileSync(
     join(directory, "results.json"),
-    JSON.stringify({ checks, errors, dataDir }, null, 2),
+    JSON.stringify({ checks, errors, dataDir, failure }, null, 2),
   );
   await browser?.close();
   await app.close();

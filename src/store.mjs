@@ -425,6 +425,10 @@ export function createStore(directory, secretCodec) {
     const existing = get(p.id, { includeImages: false });
     if (existing.lifecycle !== (p.lifecycle ?? 0))
       throw new Conflict("项目已经删除或恢复，请重新打开后操作");
+    if (p.missingImages?.includes("preview") && !p.image?.dataUrl)
+      p.image = { ...p.image, dataSha256: existing.image?.dataSha256 };
+    if (p.missingImages?.includes("underlay") && !p.underlay)
+      p.underlay = existing.underlay;
     const previousHashes = images.hashes(existing);
     p.updatedAt = Date.now();
     const record = persistProject(p, canonical);
@@ -787,7 +791,7 @@ export function createStore(directory, secretCodec) {
             ? Object.keys(calibrated).some(
                 (key) => calibrated[key] !== previous[key],
               )
-            : calibrated !== previous;
+            : Boolean(calibrated || p.underlay);
         if (changed) {
           if (
             expectedUnderlayVersion !== undefined &&

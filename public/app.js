@@ -295,16 +295,33 @@ function needsRecognitionCopy(session) {
   );
 }
 function showImageRecovery(session) {
-  const source = session.project.imageImport;
+  const {
+    imageImport: source,
+    image,
+    underlay,
+    missingImages = [],
+  } = session.project;
   const original = $("download-original");
-  original.hidden = !session.project.image?.originalAvailable;
+  original.hidden = !image?.originalAvailable;
   if (!original.hidden)
     original.href = `/api/projects/${session.project.id}/source`;
+  const availability = $("image-availability");
+  const notice = missingImages.includes("underlay")
+    ? "底图附件无法读取，方案仍可编辑。可在设计区「空间」中导入新底图，或从备份恢复附件后重开。"
+    : missingImages.includes("preview")
+      ? "识图参考图无法读取。如需重新识图，请从备份恢复附件，或重新导入原图。"
+      : "";
+  if (availability.textContent !== notice) availability.textContent = notice;
+  $("drawing-actions").hidden = !underlay;
+  $("show-underlay").hidden = !underlay;
   $("trace-source").hidden = !source;
+  $("retry-source").hidden = !image?.dataUrl;
   if (source) {
     $("source-reason").textContent = source.reason
       ? `自动识别未完成。${source.reason}`
-      : "可校准已知长度，沿墙线描图，也可以使用 AI 识别原图。";
+      : underlay
+        ? "可校准已知长度，沿墙线描图，也可以使用 AI 识别原图。"
+        : "可手动绘制墙体或重新导入底图。";
     $("retry-source").textContent = needsRecognitionCopy(session)
       ? "用原图另建识别项目"
       : "重新识别原图";
@@ -498,7 +515,7 @@ async function openProject(projectId, variantId) {
     status: (text, dirty) => {
       if (current === session) {
         saveLabel(text, dirty);
-        if (session.project.imageImport) showImageRecovery(session);
+        showImageRecovery(session);
       }
     },
   });
@@ -524,12 +541,10 @@ async function openProject(projectId, variantId) {
   (project.imageImport ? $("trace-source") : $("assumptions")).append(
     $("drawing-actions"),
   );
-  $("drawing-actions").hidden = !project.underlay;
   $("layout-locked").checked =
     project.designPreferences?.layoutLocked !== false;
   $("freestanding-storage").checked =
     !!project.designPreferences?.allowFreestandingStorage;
-  $("show-underlay").hidden = !project.underlay;
   $("selection-chip").hidden = true;
   selectedFurniture = null;
   $("selection-details").hidden = true;

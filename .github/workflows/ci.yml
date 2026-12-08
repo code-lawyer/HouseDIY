@@ -44,6 +44,16 @@ jobs:
         if: matrix.suite != 'portable'
       - run: npm ci
         if: matrix.suite == 'portable'
+      - name: Install the locked Chrome for Testing version
+        if: matrix.suite != 'portable'
+        shell: pwsh
+        run: |
+          $version = node -p "require('puppeteer-core').PUPPETEER_REVISIONS.chrome"
+          node_modules/.bin/browsers.cmd install "chrome@$version" --path .qa/chrome
+          if ($LASTEXITCODE -ne 0) { throw "Chrome for Testing install failed" }
+          $browsers = @(Get-ChildItem -LiteralPath .qa/chrome -Filter chrome.exe -File -Recurse)
+          if ($browsers.Count -ne 1) { throw "Expected exactly one Chrome executable" }
+          "HOUSEDIY_BROWSER=$($browsers[0].FullName)" >> $env:GITHUB_ENV
       - name: Verify the Windows editor
         if: matrix.suite == 'editor'
         run: npm run test:ui
@@ -53,6 +63,19 @@ jobs:
       - name: Verify custom model persistence
         if: matrix.suite == 'models'
         run: npm run test:models
+      - name: Upload browser failure evidence
+        if: failure() && matrix.suite != 'portable'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: HouseDIY-windows-${{ matrix.suite }}-failure-${{ github.run_attempt }}
+          path: |
+            .qa/regressions/results.json
+            .qa/regressions/failure.png
+            .qa/first-fixes/results.json
+            .qa/first-fixes/failure.png
+            .qa/model-assets/results.json
+            .qa/model-assets/failure.png
+          if-no-files-found: ignore
       - name: Build the Windows portable application
         if: matrix.suite == 'portable'
         run: npm run build

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.7-rc.6 — 2026-12-07 (Windows prerelease)
+
+- Review and save plans above 16 MB that were accepted by the JSON importer.
+- Open, edit, export and restore projects whose plan images are unavailable. Keep the attachment references and calibration until the user replaces the underlay.
+- Include annotation replies, manual pipe routes, point geometry and entered unit prices in bounded AI context.
+- Update Electron and packaging dependencies. Pin the browser used by Windows CI and capture diagnostics when an acceptance check fails.
+- Point the README at published downloads with their corresponding checksums and acceptance reports.
+
 ## 0.1.7-rc.5 — 2026-11-28 (Windows prerelease)
 
 - Detect plan edits from editor events and compare the plan after the pointer is released, instead of serializing it several times a second.

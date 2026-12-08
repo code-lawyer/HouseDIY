@@ -11,6 +11,7 @@ import {
 import { resolve, join } from "node:path";
 import { startServer } from "../src/server.mjs";
 import { createModelLibrary } from "../src/model-assets.mjs";
+import { createStore } from "../src/store.mjs";
 import { mockProvider, recognition } from "./mock-provider.mjs";
 mkdirSync(resolve(".qa"), { recursive: true });
 async function setup(t) {
@@ -152,6 +153,54 @@ test("image import stores the original bytes separately from the model input", a
   assert.ok(
     !JSON.stringify(mock.requests).includes(original.toString("base64")),
   );
+});
+test("a large imported plan can be reviewed, saved with a bottom image, and reopened", async (t) => {
+  const { app, req } = await setup(t);
+  const plan = app.store.get(app.store.list()[0].id).variants[0].plan;
+  const replies = Array.from({ length: 20 }, () => ({
+    text: "复核柜门和管线净空。".repeat(90),
+  }));
+  plan.comments = Array.from({ length: 400 }, (_, i) => ({
+    id: `review-${i}`,
+    x: i,
+    y: i,
+    text: "现场测量记录",
+    replies,
+  }));
+  assert.ok(Buffer.byteLength(JSON.stringify(plan)) > 16_000_000);
+
+  const imported = await req("/api/import", { plan });
+  assert.equal(imported.status, 200);
+  const project = await imported.json();
+  const variant = project.variants[0];
+  const endpoint = `/api/projects/${project.id}/variants/${variant.id}`;
+  plan.furniture[0].color = "#d4c5af";
+  const body = { lifecycle: 0, revision: variant.revision, plan };
+  const reviewed = await req(endpoint + "/review", body);
+  assert.equal(reviewed.status, 200);
+  const underlay = {
+    src: "data:image/png;base64,AA==",
+    imgW: 10,
+    imgH: 10,
+    mmPerPx: 10,
+    x: 0,
+    y: 0,
+    visible: true,
+    locked: true,
+    opacity: 0.5,
+  };
+  const saved = await req(endpoint + "/save", {
+    ...body,
+    underlay,
+    expectedUnderlayVersion: 0,
+  });
+  assert.equal(saved.status, 200);
+  await saved.json();
+  const reopened = createStore(app.store.directory).get(project.id);
+  assert.equal(reopened.variants[0].plan.furniture[0].color, "#d4c5af");
+  assert.equal(reopened.variants[0].plan.comments.length, 400);
+  assert.equal(reopened.variants[0].history.length, 1);
+  assert.deepEqual(reopened.underlay, underlay);
 });
 test("a damaged project can be identified without breaking healthy projects or trash", async (t) => {
   const { app, req } = await setup(t);

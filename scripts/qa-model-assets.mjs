@@ -9,45 +9,34 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import puppeteer from "puppeteer-core";
 import { startServer } from "../src/server.mjs";
+import {
+  captureQaFailure,
+  launchQaBrowser,
+  navigateQaPage,
+  waitForEditor,
+} from "./qa-browser.mjs";
 
 const root = resolve(process.env.HOUSEDIY_MODEL_QA_DIR || ".qa/model-assets");
 mkdirSync(root, { recursive: true });
 const fixture = resolve("tests/fixtures/blue-tetrahedron.glb");
 const dataDir = mkdtempSync(join(root, "model-workspace-"));
 let app = await startServer({ dataDir });
-let browser;
+let browser, page, failure;
 const checks = [],
   errors = [];
 let phase = "open the workspace";
 try {
-  browser = await puppeteer.launch({
-    executablePath:
-      process.env.HOUSEDIY_BROWSER ||
-      [
-        "C:/Program Files/Google/Chrome/Application/chrome.exe",
-        "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-      ].find(existsSync),
-    headless: true,
-    args: [
-      "--no-proxy-server",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-    ],
-    defaultViewport: { width: 1366, height: 768 },
-  });
-  const page = await browser.newPage();
-  page.on("pageerror", (error) => errors.push(error.message));
+  browser = await launchQaBrowser(1366, 768);
+  async function openWorkspace() {
+    // Retire the old renderer and its WebGL context before opening a new one.
+    await page?.close();
+    page = await browser.newPage();
+    page.on("pageerror", (error) => errors.push(error.message));
+    await navigateQaPage(page, app.url);
+    await page.waitForSelector(".project-card", { timeout: 60000 });
+  }
   const appData = () => app.store.get(app.store.list()[0].id);
-  const ready = () =>
-    page.waitForFunction(
-      () =>
-        !document.querySelector("#editor-view").hidden &&
-        document.querySelector("#editor-loading").hidden,
-      { polling: 100 },
-    );
-  const frame = async () => (await page.$("#designer")).contentFrame();
   async function repairedFrame(previousSource) {
     await page.waitForFunction(
       (source) =>
@@ -59,21 +48,21 @@ try {
       { polling: 100 },
       previousSource,
     );
-    return frame();
+    return waitForEditor(page);
   }
   async function openProject(projectId) {
-    await page.goto(app.url);
+    await openWorkspace();
     const card = '[data-project-id="' + projectId + '"] .project-card';
     await page.waitForSelector(card);
     await page.click(card);
-    await ready();
-    return frame();
+    return waitForEditor(page, { projectId });
   }
   async function verifyRendered(editor, id) {
     await editor.waitForFunction(
       (id) => {
         const d = window.__designer;
         if (
+          !d?.S3.ready ||
           !d.CAT["model:" + id] ||
           !d.app.plan.furniture.some((f) => f.modelId === id)
         )
@@ -91,7 +80,7 @@ try {
         });
         return blue;
       },
-      { polling: 100, timeout: 30000 },
+      { polling: 200, timeout: 60000 },
       id,
     );
   }
@@ -226,7 +215,7 @@ try {
   // Release the sender's WebGL scene before the offline recipient starts its
   // own scene. The recipient still runs in a clean browser context.
   phase = "open the standalone file as an offline recipient";
-  await page.goto("about:blank");
+  await navigateQaPage(page, "about:blank");
   const recipient = await browser.createBrowserContext();
   try {
     const offline = await recipient.newPage();
@@ -244,7 +233,7 @@ try {
       }
       return request.continue();
     });
-    await offline.goto(pathToFileURL(sharedFile).href);
+    await navigateQaPage(offline, pathToFileURL(sharedFile).href);
     await offline.waitForFunction(
       (modelId) =>
         window.__designer?.app.plan.furniture.some(
@@ -287,10 +276,9 @@ try {
   app = await startServer({
     dataDir: mkdtempSync(join(root, "clean-workspace-")),
   });
-  await page.goto(app.url);
+  await openWorkspace();
   await (await page.waitForSelector("#plan-file")).uploadFile(planPath);
-  await ready();
-  editor = await frame();
+  editor = await waitForEditor(page);
   await verifyRendered(editor, id);
   assert.deepEqual(
     appData().variants[0].plan.furniture.find((f) => f.modelId === id),
@@ -379,12 +367,12 @@ try {
   );
   assert.deepEqual(errors, []);
 } catch (error) {
-  console.error("Model acceptance phase", phase);
+  failure = await captureQaFailure(page, root, error, phase);
   throw error;
 } finally {
   writeFileSync(
     join(root, "results.json"),
-    JSON.stringify({ checks, errors }, null, 2),
+    JSON.stringify({ checks, errors, failure }, null, 2),
   );
   await browser?.close();
   await app.close();

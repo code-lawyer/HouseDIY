@@ -112,7 +112,7 @@
       ></details>
       <div id="project-list" class="project-grid"></div>
       <footer>
-        HouseDIY 0.1.7-rc.5 · 设计器基于 house-plan-designer · 本地工作空间
+        HouseDIY 0.1.7-rc.6 · 设计器基于 house-plan-designer · 本地工作空间
       </footer>
     </main>
     <main id="editor-view" hidden>
@@ -171,6 +171,7 @@
           aria-label="设计对话与待确认修改"
           tabindex="0"
         >
+          <p id="image-availability" class="file-diagnostics" role="status"></p>
           <div
             id="model-feedback"
             class="file-diagnostics"
@@ -188,7 +189,7 @@
             hidden
           >
             <div id="trace-source" hidden>
-              <strong>原图草稿已保存</strong>
+              <strong>户型图草稿</strong>
               <p id="source-reason"></p>
               <div id="drawing-actions" class="recovery-actions">
                 <button id="calibrate-source" class="quiet" type="button">

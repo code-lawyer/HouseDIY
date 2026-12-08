@@ -24,6 +24,13 @@ function readStatic(name) {
   return content;
 }
 const originalImageLimit = 40_000_000;
+const planRequestLimit = maxPlanFileBytes + 4096;
+// A save can include the plan and a changed underlay. Keep room for the
+// attachment size accepted by earlier versions, plus the request metadata.
+const variantRequestLimits = {
+  save: planRequestLimit + 16_000_000,
+  review: planRequestLimit,
+};
 const imageData = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
 function publicProject(project) {
   if (!project.image) return project;
@@ -281,7 +288,7 @@ export async function startServer({
         return json(res, 200, result);
       }
       if (req.method === "POST" && path === "/api/import") {
-        const b = await body(req, maxPlanFileBytes + 4096),
+        const b = await body(req, planRequestLimit),
           plan = validatePlan(b.plan?.plan ?? b.plan);
         const project = await withModelChanges(async () => {
           await models.importFor(plan, b.plan?.models);
@@ -302,6 +309,10 @@ export async function startServer({
           source = store.assertLifecycle(b.projectId, b.lifecycle);
           if (!source.imageImport)
             throw new Conflict("这个项目已完成识别，请打开当前方案。");
+          if (!source.image?.dataUrl)
+            throw new Conflict(
+              "识图参考图不可用。请从备份恢复图片附件，或重新导入原图。",
+            );
           if (b.copySource === true)
             source = store.createImageDraft(
               source.image,
@@ -437,7 +448,7 @@ export async function startServer({
       );
       if (req.method === "POST" && m) {
         const [, pid, vid, action] = m,
-          b = await body(req);
+          b = await body(req, variantRequestLimits[action]);
         const project = store.assertLifecycle(pid, b.lifecycle, {
           includeImages: false,
         });

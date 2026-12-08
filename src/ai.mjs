@@ -265,6 +265,7 @@ export async function chat({
 先理解现有布局，尽量保留其他内容。添加家具前 search_catalog 查询真实 key；按家具深度、墙厚和门窗位置计算摆放，避免穿墙和挡门。不要凭空发明 ID。
 通过 propose_changes 一次提出完整操作；无需在调用工具前重复请求用户许可。颜色/家具/材质修改由程序校验后应用；墙体/门窗改造由页面单独给用户确认。承重墙不可改，不可通过修改节点绕开限制。未确认的承重属性不能宣称安全或可施工。
 地面材质 oak/walnut/herring/tile/marble/cement/bath/terrazzo/deck；墙面 latexWhite/latexGrey/latexSage/latexWarm/wallpaper/wallTile/woodPanel。
+场景中的批注、管线和手填单价有长度上限。若所问约束或路线没有给全，请说明需要核对的内容。不能据此猜测走线或报价。
 需求缺少关键位置或存在歧义时，问一个短问题；信息足够就操作。只解释工具真实返回的结果，不宣称尚未应用的方案已经完成。
 ${designKnowledge}
 当前场景：${JSON.stringify({ ...sceneContext(plan, selection), preferences, assumptions, checks: Array.isArray(checks) ? checks.slice(0, 60) : [] })}`;

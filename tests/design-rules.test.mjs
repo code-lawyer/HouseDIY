@@ -487,7 +487,7 @@ test("CLI prompts retain selected furniture and current request once while bound
   assert.ok(!first.includes("MESH-DATA") && !first.includes("HULL-DATA"));
   assert.ok(plan.furniture[0].opt.model.startsWith("MESH-DATA"));
 });
-test("scene context keeps site facts without prices, meshes or service polylines", () => {
+test("scene context keeps annotation replies, pipe routes and unit prices without meshes", () => {
   const plan = empty();
   plan.prices = { sofa: 99999 };
   plan.look = { style: "real" };
@@ -497,7 +497,7 @@ test("scene context keeps site facts without prices, meshes or service polylines
       text: "排污口待测" + "x".repeat(500),
       x: 10,
       y: 20,
-      replies: [{ text: "REPLY-BULK" }],
+      replies: [{ text: "检修侧预留 800 mm" }],
     },
   ];
   plan.elec = [
@@ -512,7 +512,30 @@ test("scene context keeps site facts without prices, meshes or service polylines
   plan.mep = {
     power: "floor",
     water: "ceil",
-    edits: { loop: "POLY-DATA".repeat(50) },
+    edits: {
+      loop: [
+        { x: 10, y: 20 },
+        { x: 40, y: 60 },
+      ],
+      other: {
+        pts: [
+          [15, 30],
+          [45, 50],
+        ],
+      },
+    },
+    custom: [
+      {
+        id: "pipe",
+        sys: "drain",
+        via: "floor",
+        pts: [
+          { x: 0, y: 10 },
+          { x: 20, y: 10 },
+        ],
+      },
+    ],
+    removed: ["auto-created-pipe"],
   };
   const furniture = newFurniture("freeBox");
   furniture.opt = { mat: "stone", model: "MESH-DATA", fp: "HULL-DATA" };
@@ -521,13 +544,21 @@ test("scene context keeps site facts without prices, meshes or service polylines
   const encoded = JSON.stringify(scene);
   assert.equal(scene.comments[0].text.length, 240);
   assert.equal(scene.comments[0].x, 10);
+  assert.deepEqual(scene.comments[0].replies, ["检修侧预留 800 mm"]);
   assert.equal(scene.elec[0].points, 40);
-  assert.deepEqual(scene.mep, { power: "floor", water: "ceil", editCount: 1 });
-  assert.equal(scene.prices, undefined);
+  assert.deepEqual(scene.elec[0].pts, plan.elec[0].pts);
+  assert.deepEqual(scene.mep.edits, {
+    loop: plan.mep.edits.loop,
+    other: [
+      { x: 15, y: 30 },
+      { x: 45, y: 50 },
+    ],
+  });
+  assert.deepEqual(scene.mep.custom, plan.mep.custom);
+  assert.deepEqual(scene.mep.removed, plan.mep.removed);
+  assert.deepEqual(scene.prices, plan.prices);
   assert.equal(scene.look, undefined);
   assert.equal(scene.furniture[0].opt.mat, "stone");
-  assert.ok(!encoded.includes("REPLY-BULK"));
-  assert.ok(!encoded.includes("POLY-DATA"));
   assert.ok(!encoded.includes("MESH-DATA") && !encoded.includes("HULL-DATA"));
   assert.equal(plan.furniture[0].opt.model, "MESH-DATA");
 });

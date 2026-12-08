@@ -99,6 +99,10 @@ export class EditorSession {
         this.project.underlay = result.underlay;
         this.project.underlayVersion = result.underlayVersion;
         this.underlayBaseline = snapshotUnderlay(state.underlay);
+        if (this.project.missingImages)
+          this.project.missingImages = this.project.missingImages.filter(
+            (kind) => kind !== "underlay",
+          );
       }
       this.baseline = JSON.stringify(state.plan);
       // Re-read after every write: edits arriving during the save must also persist.
